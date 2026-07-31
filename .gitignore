@@ -11,5 +11,5 @@ sdkconfig.old
 # It has its own .git, so committing it would create a broken submodule link.
 Robot-Dog/
 
-# Local Claude Code permission settings — specific to this machine
+# Local editor/tooling settings — specific to this machine
 settings/

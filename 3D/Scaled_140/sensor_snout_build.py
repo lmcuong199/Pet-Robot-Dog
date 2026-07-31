@@ -1,8 +1,10 @@
 import trimesh, numpy as np, os
 from trimesh.transformations import rotation_matrix
 
-SRC = 'H:/DU_HOC_JAPAN/Keio/DIY_Electronics/Robot_dog/YouTube/100_Pet_Dog/3D/Scaled_140/ENCLOSURE_top.stl'
-OUT = 'C:/Users/kythu/AppData/Local/Temp/claude/H--DU-HOC-JAPAN-Keio-DIY-Electronics-Robot-dog-YouTube-100-Pet-Dog/50bd524a-f0fb-4965-803e-fef8f003ca14/scratchpad'
+# Paths are relative to this script, so the repo works on any machine.
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, 'ENCLOSURE_top.stl')  # dome this script modifies
+OUT = HERE                                     # where the STLs/previews are written
 
 # ---------------- PARAMETERS ----------------
 TILT   = np.radians(20)     # downward aim
