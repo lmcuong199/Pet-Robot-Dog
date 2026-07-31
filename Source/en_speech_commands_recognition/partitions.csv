@@ -1,4 +1,8 @@
 # Espressif ESP32 Partition Table
 # Name,  Type, SubType, Offset,  Size
+# nvs holds WiFi radio calibration data. Without it esp_wifi_init() fails with
+# ESP_ERR_NOT_FOUND. It fits in the unused 28 KB gap between the partition
+# table (ends 0x9000) and the app (starts 0x10000), so nothing else moves.
+nvs,     data, nvs,     0x009000, 0x6000
 factory, app,  factory, 0x010000, 2048k
 model,  data, spiffs,         , 5168K,

@@ -26,6 +26,8 @@
 #include "esp_process_sdkconfig.h"
 
 #include "servo.h"
+#include "webui.h"    // WiFi access point for the phone interface
+#include "dfplayer.h" // MP3 sounds over UART1 on D1
 
 #define CMD_GOOD_BOY 0
 #define CMD_SIT_DOWN 1
@@ -124,6 +126,7 @@ void detect_Task(void *arg)
         if (res->wakeup_state == WAKENET_DETECTED)
         {
             printf("WAKEWORD DETECTED\n");
+            webui_log("wake: Hi Jolly -- listening"); // also show it on the phone
             // reset MultiNet's memory, wiping any leftover partial audio so it starts istening for the command fresh
             multinet->clean(model_data);
         }
@@ -158,6 +161,8 @@ void detect_Task(void *arg)
                 {
                     printf("TOP %d, command_id: %d, phrase_id: %d, string: %s, prob: %f\n",
                            i + 1, mn_result->command_id[i], mn_result->phrase_id[i], mn_result->string, mn_result->prob[i]);
+                    webui_log("#%d cmd %d  \"%s\"  prob %.3f",
+                              i + 1, mn_result->command_id[i], mn_result->string, mn_result->prob[i]);
                 }
 
                 // Send top command_id to servo task — non-blocking
@@ -174,6 +179,7 @@ void detect_Task(void *arg)
             {
                 esp_mn_results_t *mn_result = multinet->get_results(model_data);
                 printf("timeout, string:%s\n", mn_result->string);
+                webui_log("timeout -- no command matched"); // phone log
                 afe_handle->enable_wakenet(afe_data);
                 wakeup_flag = 0;
                 printf("\n-----------awaits to be waken up-----------\n");
@@ -201,6 +207,10 @@ void servo_Task(void *arg)
         if (xQueueReceive(servo_cmd_queue, &cmd_id, portMAX_DELAY))
         {
             printf("servo_Task received command: %d\n", cmd_id);
+
+            // No sound on voice commands by choice — the DFPlayer is used only
+            // for the music playlists, triggered from the phone page.
+
             switch (cmd_id)
             {
             case CMD_GOOD_BOY:
@@ -236,6 +246,10 @@ void app_main()
 
     servo_cmd_queue = xQueueCreate(5, sizeof(int));
 
+    // Start the sound module early: it needs ~2 s to boot, and this returns
+    // straight away (the waiting happens in its own small task).
+    dfplayer_init();
+
     models = esp_srmodel_init("model"); // partition label defined in partitions.csv
     ESP_ERROR_CHECK(esp_board_init(16000, 2, 16));
     // ESP_ERROR_CHECK(esp_sdcard_init("/sdcard", 10));
@@ -255,4 +269,9 @@ void app_main()
     xTaskCreatePinnedToCore(&detect_Task, "detect", 8 * 1024, (void *)afe_data, 5, NULL, 1);
     xTaskCreatePinnedToCore(&feed_Task, "feed", 8 * 1024, (void *)afe_data, 5, NULL, 0);
     xTaskCreatePinnedToCore(servo_Task, "servo", 4 * 1024, NULL, 5, NULL, 0);
+
+    // WiFi goes LAST on purpose. The speech engine (AFE) grabs a big, inflexible
+    // chunk of RAM above; if WiFi took it first, speech could fail to start.
+    // This way speech always wins and WiFi is best-effort.
+    petdog_wifi_start();
 }

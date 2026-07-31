@@ -6,3 +6,10 @@ managed_components/
 
 # sdkconfig backup files
 sdkconfig.old
+
+# Duplicate clone of this same repo that ended up inside the working tree.
+# It has its own .git, so committing it would create a broken submodule link.
+Robot-Dog/
+
+# Local Claude Code permission settings — specific to this machine
+settings/

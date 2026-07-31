@@ -11,10 +11,10 @@
 
     // Per-leg mechanical trim, found by centering each servo at 90 and adjusting
     // the raw output until the horn looked level. Applied after the FR/BL inversion below.
-    #define FL_TRIM 9
-    #define FR_TRIM -26
-    #define BL_TRIM 7
-    #define BR_TRIM 33
+    #define FL_TRIM 15
+    #define FR_TRIM 0
+    #define BL_TRIM 5
+    #define BR_TRIM -10
 
     // ---------------------------------------------------------------------------
     // Internal helpers
@@ -31,15 +31,15 @@
     static void set_fl(int deg)
     {
         cur.fl = deg;
-        // clamps 0-180 and pushes duty to the LEDC (ESP32's PWM peripheral) channel
-        servo_set_angle(SERVO_FL_CH, deg + FL_TRIM);
+        // FRONT servos mounted opposite handedness from the original -> inverted (180-deg).
+        // Neutral (90) is unchanged since 180-90=90, so the calibrated trim still holds.
+        servo_set_angle(SERVO_FL_CH, (180 - deg) + FL_TRIM);
     }
     static void set_fr(int deg)
     {
         cur.fr = deg;
-        // 180-deg to invert the angle because the right-side and left-side servos are mounted mirrored,
-        // so the same "logical" angle needs opposite physical rotation to move symmetrically
-        servo_set_angle(SERVO_FR_CH, (180 - deg) + FR_TRIM);
+        // front-right: no inversion on this build (opposite of the original)
+        servo_set_angle(SERVO_FR_CH, deg + FR_TRIM);
     }
     static void set_bl(int deg)
     {
@@ -255,31 +255,31 @@
     {
         reset_to_neutral();
 
-        // Stance: slight forward lean ready to walk
-        legs_t stance = {100, 100, 80, 80};
-        ease_to(stance, 600);
-        delay_ms(300);
+        // ---- DIAGONAL TROT (the gait that actually moves forward) ----
+        // Legs are single-servo pendulums: the foot traces an arc, LOWEST at 90 (vertical)
+        // and rising toward the extremes -> a free "lift". Diagonals FL+BR and FR+BL
+        // alternate: one sweeps BACK through vertical (foot planted, grips, pushes body
+        // FORWARD) while the other resets forward. The body rocks onto the pushing
+        // diagonal so the resetting feet go light and barely drag -> net forward.
+        // Uses weight-shift, not fast stick-slip, so it works slowly & won't brown out.
+        // If it walks BACKWARD, just swap FWD and BCK.  {FL, FR, BL, BR}
+        const int FWD = 60;   // forward reach
+        const int BCK = 120;  // back push (sweeps through 90 = vertical = max grip)
+        const int MS  = 450;  // slow & gentle on the battery
 
-        int cycles = 8;
+        ease_to((legs_t){90, 90, 90, 90}, 400); // stand square
+        delay_ms(200);
 
-        for (int i = 0; i < cycles; i++)
+        for (int i = 0; i < 8; i++)
         {
-            // Phase A: front pair sweeps forward, rear pair pushes back
-            legs_t phase_a_front = {130, 130, 80, 80}; // front moves first
-            legs_t phase_a_full = {130, 130, 60, 60};  // rear follows
-            ease_to(phase_a_front, 250);
-            ease_to(phase_a_full, 250);
-            delay_ms(80);
-
-            // Phase B: front pair pushes back, rear pair sweeps forward
-            legs_t phase_b_front = {70, 70, 60, 60};  // front moves first
-            legs_t phase_b_full = {70, 70, 110, 110}; // rear follows
-            ease_to(phase_b_front, 250);
-            ease_to(phase_b_full, 250);
-            delay_ms(80);
+            // FL+BR power backward (grip -> forward);  FR+BL reset forward (light)
+            ease_to((legs_t){BCK, FWD, FWD, BCK}, MS);
+            delay_ms(120); // let the body rock/settle onto the planted diagonal
+            // FR+BL power backward;  FL+BR reset forward
+            ease_to((legs_t){FWD, BCK, BCK, FWD}, MS);
+            delay_ms(120);
         }
 
-        ease_to(stance, 400);
         ease_to((legs_t){90, 90, 90, 90}, 500);
         delay_ms(200);
         pwm_off_all();
